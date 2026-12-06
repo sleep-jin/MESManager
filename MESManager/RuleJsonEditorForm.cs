@@ -160,6 +160,7 @@ namespace MesManger
             }
 
             EditedRules = parsed;
+
             if (isHeartbeatMode)
             {
                 Core._HearURL.Rulee = txtJson.Text;
@@ -168,7 +169,7 @@ namespace MesManger
             {
                 // 保存文本原样
                 Core.RulerUrls[index].Rulee = txtJson.Text;
-            }
+            }    
 
             Core.Save();
 
