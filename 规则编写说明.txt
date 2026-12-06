@@ -1,0 +1,188 @@
+========================================
+           规则编写说明 · 使用指南
+========================================
+
+【一、规则是什么】
+
+每条规则描述一件事：往上传报文的某个字段（TargetField）里，
+写入一个从某处取来的值（SourceValue）。
+
+取值来源按以下优先级判定：
+
+    1. PLC 表达式  —— 形如 PLC(D200, 1, int)，从 PLC 点位实时读取
+    2. 属性路径    —— 从程序内静态数据 MseUPdata 反射取值
+    3. 常量        —— 以上都不匹配时，SourceValue 原样写入报文
+
+TargetField 支持嵌套路径，程序自动组装层级结构：
+
+    header.station     → { "header": { "station": 值 } }
+    classdata[0].name  → { "classdata": [ { "name": 值 } ] }
+
+
+【二、三种规则写法】
+
+程序按「标准格式 → 简写格式 → 报文模板」的顺序自动识别，
+三种写法可以任选，保存时原样保留你写的内容。
+
+■ 写法 1：标准格式（功能最全，推荐正式使用）
+
+[
+  {
+    "TargetField": "carriercode",
+    "SourceType": "Property",
+    "SourceValue": "carriercode",
+    "TargetType": "string",
+    "StringLength": null,
+    "Format": null,
+    "DefaultValue": "",
+    "IsRequired": true,
+    "Enabled": true
+  }
+]
+
+■ 写法 2：简写格式（键 = 字段名，值 = 取值来源）
+
+[
+  { "carriercode": "carriercode",
+    "line": "@L01",
+    "temp": "PLC(D200, 1, float)" }
+]
+
+  · 值以 @ 开头 = 显式常量（@L01 表示固定字符串 L01）
+  · 值以 PLC( 开头 = PLC 点位
+  · 其余按属性路径处理
+
+■ 写法 3：报文模板格式（直接贴想要的报文结构）
+
+{
+  "carriercode": "{carriercode}",
+  "header": { "station": "{step}" },
+  "classdata": [
+    { "name": "{classdata[0].name}", "value": "{classdata[0].value}" }
+  ]
+}
+
+  · 值用 {} 包裹 = 取数表达式（属性路径或 PLC 表达式）
+  · 值不带 {}     = 常量，原样写入
+  · 嵌套对象自动展开为 a.b.c，数组自动展开为 a[0].b
+
+
+【三、PLC 表达式】
+
+格式（三个参数都不加引号）：
+
+    PLC(地址, 长度, 类型)
+
+    示例：PLC(D200, 1, int)
+          PLC(D300, 20, string)
+
+  · 地址：PLC 点位地址，如 D200、M100
+  · 长度：大于 0 的整数；string 类型时为定长字符串长度，
+          读取后自动去除尾部的空字符和填充空格
+  · 类型：int / uint / long / short / ushort /
+          float / double / decimal / bool / string
+
+
+【四、属性路径（MseUPdata 取值）】
+
+可用路径（编辑器右侧速查表会自动列出）：
+
+    carriercode          载具码
+    serialnumber         序列号
+    step                 工步
+    action               动作
+    result               结果
+    errorcode            错误码
+    classdata[0].name    第 1 条数据的名称
+    classdata[0].value   第 1 条数据的值
+    classdata[*].name    所有名称，逗号拼接成一个字符串
+    classdata[*].value   所有值，逗号拼接成一个字符串
+
+  · [0] 单条取值：classdata[0].value → 25.6
+  · [*] 批量取值：classdata[*].value → "25.6,30.1,28.9"
+    注意：[*] 的结果是逗号分隔的【字符串】，不是数组
+  · 路径不存在或数据为空时按取空处理，交给 DefaultValue /
+    IsRequired 兜底
+
+
+【五、规则字段说明（标准格式）】
+
+    TargetField   目标字段路径，必填，同一规则集内不可重复
+    SourceType    Property / PlcTag / Constant / Expression
+                  （不填时程序按 SourceValue 内容自动推断）
+    SourceValue   取值来源：PLC 表达式 / 属性路径 / 常量
+    TargetType    目标类型：string / int / long / short / uint /
+                  ushort / float / double / decimal / bool /
+                  datetime，默认 string
+    StringLength  字符串最大长度，超出部分截断
+    Format        格式化字符串，用于数值和日期；
+                  datetime 类型按 Format 做精确解析
+    DefaultValue  取值为空时的兜底值
+    IsRequired    为 true 时，取到空值会直接判定生成失败，
+                  避免发出残缺报文
+    Enabled       为 false 时该条规则跳过
+
+
+【六、完整示例】
+
+假设程序内当前数据：
+
+    carriercode = "CARRIER001"
+    step        = "OP10"
+    classdata   = [ {name:"temp", value:"25.6"},
+                    {name:"humi", value:"60"} ]
+
+规则（简写格式）：
+
+[
+  { "sn": "carriercode",
+    "station": "step",
+    "line": "@L01",
+    "temperature": "PLC(D200, 1, float)",
+    "all_names": "classdata[*].name" }
+]
+
+生成的报文：
+
+{
+  "sn": "CARRIER001",
+  "station": "OP10",
+  "line": "L01",
+  "temperature": 25.6,
+  "all_names": "temp,humi"
+}
+
+
+【七、校验与保存】
+
+  · 「校验」按钮：只检查不落盘。检查 JSON 结构、PLC 表达式
+    格式、TargetType 是否受支持、属性路径是否存在于
+    MseUPdata、TargetField 是否重复
+  · 「保存规则」：校验通过后才会写入配置文件；
+    校验失败会提示具体原因，不会保存
+  · 有告警（如 SourceType 与表达式不一致）时会弹出确认，
+    确认后仍可保存
+
+
+【八、常见问题】
+
+Q1：报文里某个字段没出现？
+    该条规则可能 Enabled = false，或 TargetField 为空被忽略。
+
+Q2：提示「必填字段 [xxx] 值为空」？
+    取数失败且 IsRequired = true。检查属性路径拼写、
+    PLC 通讯是否正常，或配置 DefaultValue 兜底。
+
+Q3：PLC 表达式校验失败？
+    检查格式：三个参数、逗号分隔、不加引号、长度大于 0。
+
+Q4：classdata 取到空字符串？
+    程序尚未向 MseUPdata.classdata 写入数据，
+    或写入的条数少于你引用的下标。
+
+Q5：bool 类型怎么取值？
+    字符串 "true"、"1" 为 true；数值非 0 为 true；其余为 false。
+
+Q6：TargetField 重复报错？
+    同一个规则集内 TargetField 不允许重复（不区分大小写），
+    包括 Enabled = true 的规则。
