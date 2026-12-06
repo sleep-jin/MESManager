@@ -126,12 +126,6 @@ namespace MesManger
         /// </summary>
         private void BtnSave_Click(object sender, EventArgs e)
         {
-            if (isHeartbeatMode)
-            {
-                Core._HearURL.Rulee = txtJson.Text;
-                Core.Save();
-                return;
-            }
             if (txtJson == null) return;
 
             if (Core.RulerUrls == null || index < 0 || index >= Core.RulerUrls.Count)
@@ -167,8 +161,15 @@ namespace MesManger
 
             EditedRules = parsed;
 
-            // 保存文本原样
-            Core.RulerUrls[index].Rulee = txtJson.Text;
+            if (isHeartbeatMode)
+            {
+                Core._HearURL.Rulee = txtJson.Text;
+            }
+            else
+            {
+                // 保存文本原样
+                Core.RulerUrls[index].Rulee = txtJson.Text;
+            }    
 
             Core.Save();
 
